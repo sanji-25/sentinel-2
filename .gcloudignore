@@ -1,0 +1,36 @@
+# Version control & local secrets
+.git/
+.gitignore
+.github/
+.env
+.env.*
+!.env.example
+
+# Python / caches / build metadata
+.venv/
+venv/
+__pycache__/
+*.pyc
+.next/cache/
+node_modules/.cache/
+.cache/
+.turbo/
+coverage/
+*.map
+*.d.ts
+*.tsbuildinfo
+
+# Non-runtime directories (backend runs via node backend/dist/server.js)
+docs/
+scripts/
+tests/
+backend/tests/
+backend/src/
+backend/data/
+frontend/
+shared/src/
+
+# Keep runtime artifacts unignored
+!node_modules/
+!shared/dist/
+!backend/dist/
