@@ -1,5 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { interventionService } from '../../modules/intervention/service.js';
+import { toolGateway } from '../../modules/tools/gateway.js';
+import { externalAgentGateway } from '../../modules/external-agent/gateway.js';
 
 const router = Router();
 
@@ -62,9 +64,26 @@ router.post('/:id/decision', async (req: Request, res: Response, next: NextFunct
       reason
     });
 
+    let toolExecution;
+    if (toolGateway.getPendingExecution(resolved.sessionId)) {
+      toolExecution = await toolGateway.executePendingTool(
+        resolved.sessionId,
+        decision,
+        reviewerId,
+        reason
+      );
+    }
+
+    await externalAgentGateway.syncHumanDecision(
+      resolved.sessionId,
+      decision,
+      toolExecution
+    );
+
     res.status(200).json({
       data: resolved,
       ...resolved,
+      toolExecution,
       requestId: req.id
     });
   } catch (err) {

@@ -98,6 +98,7 @@ export interface PendingToolExecution {
   tool: ProtectedToolName;
   params?: Record<string, unknown>;
   pendingInterventionId?: string;
+  riskScore: number;
   createdAt: string;
 }
 
@@ -386,6 +387,7 @@ export class ToolGateway {
         tool,
         params,
         pendingInterventionId,
+        riskScore,
         createdAt: timestamp
       });
 
@@ -541,7 +543,7 @@ export class ToolGateway {
         executed: true,
         action: pending.tool,
         tool: pending.tool,
-        riskScore: 0,
+        riskScore: pending.riskScore,
         reasonCodes: [`Approved by human reviewer: ${reviewerId} (${reason})`],
         sessionId,
         toolExecutionState: 'SUCCESS',
@@ -561,6 +563,7 @@ export class ToolGateway {
           session: sessionId,
           requestedAction: pending.tool,
           decision: 'ALLOW_ONCE',
+          riskScore: pending.riskScore,
           humanApprovalState: 'APPROVED',
           reviewerId,
           reason,
@@ -578,7 +581,7 @@ export class ToolGateway {
       executed: false,
       action: pending.tool,
       tool: pending.tool,
-      riskScore: 0,
+      riskScore: pending.riskScore,
       reasonCodes: [`Denied by human reviewer: ${reviewerId} (${reason})`],
       sessionId,
       toolExecutionState: 'DENIED_NOT_EXECUTED',

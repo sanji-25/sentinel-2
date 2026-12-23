@@ -29,10 +29,10 @@ export function createApp(): Express {
       // Explicit match from configured origins (env vars)
       if (configuredOrigins.includes(origin)) return callback(null, true);
 
-      // Match Vercel production and preview deployment domains
+      // Match Sentinel Vercel production and preview deployment domains
       if (
         origin === 'https://sentinel-2-frontend-neon.vercel.app' ||
-        origin.endsWith('.vercel.app')
+        /^https:\/\/sentinel-2[a-z0-9-]*\.vercel\.app$/i.test(origin)
       ) {
         return callback(null, true);
       }
@@ -45,8 +45,8 @@ export function createApp(): Express {
         return callback(null, true);
       }
 
-      // Allow Render internal/preview
-      if (origin.endsWith('.onrender.com')) {
+      // Allow Sentinel Render deployments/previews
+      if (/^https:\/\/sentinel-[a-z0-9-]*\.onrender\.com$/i.test(origin)) {
         return callback(null, true);
       }
 

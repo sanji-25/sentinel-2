@@ -32,6 +32,7 @@ export const InterventionsView: React.FC = () => {
   const [sessionAnalysis, setSessionAnalysis] = useState<SessionInterventionResponse | null>(null);
 
   const [statusFilter, setStatusFilter] = useState<'PENDING' | 'ALL'>('PENDING');
+  const [pendingCount, setPendingCount] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,35 +52,39 @@ export const InterventionsView: React.FC = () => {
       ]);
 
       setInterventions(interventionsData);
+      setPendingCount(
+        statusFilter === 'PENDING'
+          ? interventionsData.length
+          : interventionsData.filter((i) => i.status === 'PENDING').length
+      );
       setSessions(sessionsData);
 
       // Preserve or set selected intervention
       if (interventionsData.length > 0) {
-        if (!selectedIntervention || !interventionsData.some((i) => i.id === selectedIntervention.id)) {
-          setSelectedIntervention(interventionsData[0]);
-        } else {
-          // Refresh selected intervention with latest status
-          const refreshed = interventionsData.find((i) => i.id === selectedIntervention.id);
-          if (refreshed) setSelectedIntervention(refreshed);
-        }
+        setSelectedIntervention((prev) => {
+          if (!prev || !interventionsData.some((i) => i.id === prev.id)) {
+            return interventionsData[0];
+          }
+          return interventionsData.find((i) => i.id === prev.id) || interventionsData[0];
+        });
       } else {
         setSelectedIntervention(null);
       }
 
-      // If no intervention selected, auto-select first active session for live inspection
-      if (sessionsData.length > 0 && !selectedSessionId) {
-        setSelectedSessionId(sessionsData[0].id);
+      // If no session selected, auto-select first active session for live inspection
+      if (sessionsData.length > 0) {
+        setSelectedSessionId((prev) => prev || sessionsData[0].id);
       }
     } catch (err: unknown) {
       setError((err as Error).message || 'Failed to load intervention queue');
     } finally {
       setIsLoading(false);
     }
-  }, [statusFilter, selectedIntervention, selectedSessionId]);
+  }, [statusFilter]);
 
   useEffect(() => {
     loadData();
-  }, [statusFilter]);
+  }, [loadData]);
 
   // 2. Fetch session intervention when selectedSessionId changes
   useEffect(() => {
@@ -130,6 +135,11 @@ export const InterventionsView: React.FC = () => {
           ? await interventionsApi.listPending()
           : await interventionsApi.listAll();
       setInterventions(freshList);
+      setPendingCount(
+        statusFilter === 'PENDING'
+          ? freshList.length
+          : freshList.filter((i) => i.status === 'PENDING').length
+      );
 
       if (statusFilter === 'PENDING') {
         setSelectedIntervention(freshList.length > 0 ? freshList[0] : null);
@@ -180,7 +190,7 @@ export const InterventionsView: React.FC = () => {
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
               }`}
             >
-              Pending Reviews ({interventions.filter((i) => i.status === 'PENDING').length})
+              Pending Reviews ({pendingCount})
             </button>
             <button
               onClick={() => setStatusFilter('ALL')}
@@ -556,7 +566,7 @@ export const InterventionsView: React.FC = () => {
             <InterventionTimeline
               currentRisk={currentRisk}
               interventionWindow={currentWindow}
-              currentStage={sessionAnalysis?.analysis.interventionWindow || currentWindow}
+              currentStage={activeRecord?.interventionWindow || sessionAnalysis?.analysis.interventionWindow || currentWindow}
             />
 
             {/* Embedded Counterfactual Analysis */}

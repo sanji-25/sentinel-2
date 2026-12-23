@@ -44,17 +44,17 @@ export const AgentConnectionStatus: React.FC<{ compact?: boolean; className?: st
     switch (status.gemini) {
       case 'LIVE':
         return {
-          bg: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
-          dot: 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]'
+          bg: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40',
+          dot: 'bg-emerald-500 dark:bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]'
         };
       case 'DEMO':
         return {
-          bg: 'bg-sky-500/10 text-sky-400 border-sky-500/30',
-          dot: 'bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.6)]'
+          bg: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/40',
+          dot: 'bg-sky-500 dark:bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.6)]'
         };
       default:
         return {
-          bg: 'bg-slate-500/10 text-slate-400 border-slate-500/30',
+          bg: 'bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/40',
           dot: 'bg-slate-500'
         };
     }
@@ -64,11 +64,11 @@ export const AgentConnectionStatus: React.FC<{ compact?: boolean; className?: st
 
   if (compact) {
     return (
-      <div className={`flex items-center gap-3 px-3 py-1.5 rounded-lg border border-slate-700/60 bg-slate-900/60 text-xs backdrop-blur-sm ${className}`}>
-        <div className="flex items-center gap-1.5 font-medium text-slate-300">
-          <Cpu className="w-3.5 h-3.5 text-indigo-400" />
-          <span className="text-[10px] uppercase tracking-wider text-slate-400">Gemini:</span>
-          <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border ${geminiColors.bg}`}>
+      <div className={`flex items-center gap-3 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700/60 bg-surface-primary dark:bg-slate-900/80 text-xs shadow-sm ${className}`}>
+        <div className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
+          <Cpu className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
+          <span className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">Gemini:</span>
+          <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap ${geminiColors.bg}`}>
             <span className={`w-1.5 h-1.5 rounded-full ${geminiColors.dot}`} />
             {status.gemini}
           </span>

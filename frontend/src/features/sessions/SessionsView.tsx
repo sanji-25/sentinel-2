@@ -143,7 +143,7 @@ export const SessionsView: React.FC = () => {
         <div className="grid grid-cols-1 gap-4">
           {sessions.map((session) => {
             const agent = agents.find((a) => a.id === session.agentId);
-            const isCompleted = session.status === 'COMPLETED';
+            const isActive = session.status === 'ACTIVE';
 
             return (
               <div key={session.id} className="card-tactile p-5 transition-all">
@@ -157,6 +157,8 @@ export const SessionsView: React.FC = () => {
                         className={`text-xs px-2.5 py-0.5 rounded-full font-semibold border ${
                           session.status === 'ACTIVE'
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/40'
+                            : session.status === 'REVOKED'
+                            ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/40'
                             : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-surface-800 dark:text-slate-400 dark:border-slate-700'
                         }`}
                       >
@@ -188,7 +190,7 @@ export const SessionsView: React.FC = () => {
                   </div>
 
                   {/* Actions */}
-                  {!isCompleted && (
+                  {isActive && (
                     <button
                       type="button"
                       onClick={() => handleEndSession(session.id)}

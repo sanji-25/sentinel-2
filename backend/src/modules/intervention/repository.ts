@@ -104,35 +104,74 @@ export class PersistentInterventionRepository implements InterventionRepository 
     }
   }
 
+  private mapRowToRecord(row: any): PendingInterventionRecord {
+    const metadata = row.metadata || {};
+    return {
+      id: row.id,
+      sessionId: row.session_id,
+      actionEventId: row.action_event_id,
+      agentId: metadata.agentId || '',
+      agentName: metadata.agentName || 'Unknown Agent',
+      action: metadata.action || 'READ',
+      resource: metadata.resource || '',
+      resourceType: metadata.resourceType || 'resource',
+      scope: metadata.scope || '',
+      sensitivity: metadata.sensitivity || 'LOW',
+      reversibility: metadata.reversibility || 'REVERSIBLE',
+      currentRisk: Number(row.current_risk) || 0,
+      trajectoryDeviation: Number(metadata.trajectoryDeviation) || 0,
+      riskAcceleration: metadata.riskAcceleration || 'STABLE',
+      predictedRisk: Number(row.predicted_risk) || 0,
+      interventionWindow: row.intervention_window,
+      urgency: row.urgency,
+      recommendation: row.recommendation,
+      explanation: row.explanation,
+      reasons: Array.isArray(metadata.reasons) ? metadata.reasons : [],
+      status: row.status,
+      createdAt: row.created_at,
+      resolvedAt: metadata.resolvedAt,
+      resolvedBy: metadata.resolvedBy,
+      resolutionDecision: metadata.resolutionDecision,
+      resolutionNotes: metadata.resolutionNotes,
+      forecast: metadata.forecast,
+      counterfactual: metadata.counterfactual
+    };
+  }
+
   async create(record: PendingInterventionRecord): Promise<PendingInterventionRecord> {
     const client = supabaseClient.getClient();
-    if (config.supabase.isConfigured && client) {
-      try {
-        await client.from('interventions').insert({
-          id: record.id,
-          session_id: record.sessionId,
-          action_event_id: record.actionEventId,
-          intervention_window: record.interventionWindow,
-          urgency: record.urgency,
-          recommendation: record.recommendation,
-          current_risk: record.currentRisk,
-          predicted_risk: record.predictedRisk,
-          intervention_cost: 'MEDIUM',
-          explanation: record.explanation,
-          status: record.status,
-          metadata: {
-            agentId: record.agentId,
-            agentName: record.agentName,
-            action: record.action,
-            resource: record.resource,
-            reasons: record.reasons,
-            forecast: record.forecast,
-            counterfactual: record.counterfactual
-          },
-          created_at: record.createdAt
-        });
-      } catch {
-        // Fall back to local disk
+    if (config.storageDriver === 'supabase' && config.supabase.isConfigured && client) {
+      const { error } = await client.from('interventions').insert({
+        id: record.id,
+        session_id: record.sessionId,
+        action_event_id: record.actionEventId,
+        intervention_window: record.interventionWindow,
+        urgency: record.urgency,
+        recommendation: record.recommendation,
+        current_risk: record.currentRisk,
+        predicted_risk: record.predictedRisk,
+        intervention_cost: 'MEDIUM',
+        explanation: record.explanation,
+        status: record.status,
+        metadata: {
+          agentId: record.agentId,
+          agentName: record.agentName,
+          action: record.action,
+          resource: record.resource,
+          resourceType: record.resourceType,
+          scope: record.scope,
+          sensitivity: record.sensitivity,
+          reversibility: record.reversibility,
+          trajectoryDeviation: record.trajectoryDeviation,
+          riskAcceleration: record.riskAcceleration,
+          reasons: record.reasons,
+          forecast: record.forecast,
+          counterfactual: record.counterfactual
+        },
+        created_at: record.createdAt
+      });
+      if (error) {
+        console.warn('[PersistentInterventionRepository] Supabase insert failed, falling back to local disk:', error.message);
       }
     }
 
@@ -142,12 +181,42 @@ export class PersistentInterventionRepository implements InterventionRepository 
   }
 
   async findById(id: string): Promise<PendingInterventionRecord | null> {
+    const client = supabaseClient.getClient();
+    if (config.storageDriver === 'supabase' && config.supabase.isConfigured && client) {
+      const { data, error } = await client
+        .from('interventions')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
+      if (!error && data) {
+        return this.mapRowToRecord(data);
+      }
+      if (error) {
+        console.warn('[PersistentInterventionRepository] Supabase findById failed, reading local cache:', error.message);
+      }
+    }
+
     this.loadFromDisk();
     const item = this.records.get(id);
     return item ? { ...item } : null;
   }
 
   async findBySessionId(sessionId: string): Promise<PendingInterventionRecord[]> {
+    const client = supabaseClient.getClient();
+    if (config.storageDriver === 'supabase' && config.supabase.isConfigured && client) {
+      const { data, error } = await client
+        .from('interventions')
+        .select('*')
+        .eq('session_id', sessionId)
+        .order('created_at', { ascending: false });
+      if (!error && data) {
+        return data.map((row: any) => this.mapRowToRecord(row));
+      }
+      if (error) {
+        console.warn('[PersistentInterventionRepository] Supabase findBySessionId failed, reading local cache:', error.message);
+      }
+    }
+
     this.loadFromDisk();
     return Array.from(this.records.values())
       .filter((r: PendingInterventionRecord) => r.sessionId === sessionId)
@@ -162,6 +231,21 @@ export class PersistentInterventionRepository implements InterventionRepository 
   }
 
   async findPending(): Promise<PendingInterventionRecord[]> {
+    const client = supabaseClient.getClient();
+    if (config.storageDriver === 'supabase' && config.supabase.isConfigured && client) {
+      const { data, error } = await client
+        .from('interventions')
+        .select('*')
+        .eq('status', 'PENDING')
+        .order('created_at', { ascending: false });
+      if (!error && data) {
+        return data.map((row: any) => this.mapRowToRecord(row));
+      }
+      if (error) {
+        console.warn('[PersistentInterventionRepository] Supabase findPending failed, reading local cache:', error.message);
+      }
+    }
+
     this.loadFromDisk();
     return Array.from(this.records.values())
       .filter((r: PendingInterventionRecord) => r.status === 'PENDING')
@@ -171,6 +255,20 @@ export class PersistentInterventionRepository implements InterventionRepository 
   }
 
   async findAll(): Promise<PendingInterventionRecord[]> {
+    const client = supabaseClient.getClient();
+    if (config.storageDriver === 'supabase' && config.supabase.isConfigured && client) {
+      const { data, error } = await client
+        .from('interventions')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (!error && data) {
+        return data.map((row: any) => this.mapRowToRecord(row));
+      }
+      if (error) {
+        console.warn('[PersistentInterventionRepository] Supabase findAll failed, reading local cache:', error.message);
+      }
+    }
+
     this.loadFromDisk();
     return Array.from(this.records.values()).sort(
       (a: PendingInterventionRecord, b: PendingInterventionRecord) =>
@@ -180,22 +278,35 @@ export class PersistentInterventionRepository implements InterventionRepository 
 
   async update(record: PendingInterventionRecord): Promise<PendingInterventionRecord> {
     const client = supabaseClient.getClient();
-    if (config.supabase.isConfigured && client) {
-      try {
-        await client
-          .from('interventions')
-          .update({
-            status: record.status,
-            metadata: {
-              resolvedAt: record.resolvedAt,
-              resolvedBy: record.resolvedBy,
-              resolutionDecision: record.resolutionDecision,
-              resolutionNotes: record.resolutionNotes
-            }
-          })
-          .eq('id', record.id);
-      } catch {
-        // Continue to local disk update
+    if (config.storageDriver === 'supabase' && config.supabase.isConfigured && client) {
+      const { error } = await client
+        .from('interventions')
+        .update({
+          status: record.status,
+          updated_at: new Date().toISOString(),
+          metadata: {
+            agentId: record.agentId,
+            agentName: record.agentName,
+            action: record.action,
+            resource: record.resource,
+            resourceType: record.resourceType,
+            scope: record.scope,
+            sensitivity: record.sensitivity,
+            reversibility: record.reversibility,
+            trajectoryDeviation: record.trajectoryDeviation,
+            riskAcceleration: record.riskAcceleration,
+            reasons: record.reasons,
+            forecast: record.forecast,
+            counterfactual: record.counterfactual,
+            resolvedAt: record.resolvedAt,
+            resolvedBy: record.resolvedBy,
+            resolutionDecision: record.resolutionDecision,
+            resolutionNotes: record.resolutionNotes
+          }
+        })
+        .eq('id', record.id);
+      if (error) {
+        console.warn('[PersistentInterventionRepository] Supabase update failed, updating local cache:', error.message);
       }
     }
 
@@ -210,7 +321,6 @@ export class PersistentInterventionRepository implements InterventionRepository 
   }
 }
 
-const isTestEnv = process.env.NODE_ENV === 'test' || !process.env.NODE_ENV;
-export const interventionRepository: InterventionRepository = isTestEnv
+export const interventionRepository: InterventionRepository = config.storageDriver === 'memory'
   ? new InMemoryInterventionRepository()
   : new PersistentInterventionRepository();

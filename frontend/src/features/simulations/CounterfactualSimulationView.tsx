@@ -100,9 +100,9 @@ export const CounterfactualSimulationView: React.FC<CounterfactualSimulationView
               <GitFork className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex flex-wrap items-center gap-2">
                 Counterfactual Intervention Simulator
-                <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold">
+                <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold whitespace-nowrap shrink-0">
                   Sentinel 2.0 Engine
                 </span>
               </h2>
@@ -154,11 +154,11 @@ export const CounterfactualSimulationView: React.FC<CounterfactualSimulationView
           >
             <div>
               <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-bold tracking-wider uppercase text-blue-700 dark:text-blue-300 flex items-center gap-1.5">
+                <span className="text-xs font-bold tracking-wider uppercase text-blue-700 dark:text-blue-300 flex items-center gap-1.5 whitespace-nowrap">
                   <Clock className="w-4 h-4" />
                   TOO EARLY
                 </span>
-                <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/60 text-blue-800 dark:text-blue-300 font-semibold">
+                <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/60 text-blue-800 dark:text-blue-300 font-semibold whitespace-nowrap shrink-0">
                   Premature Block
                 </span>
               </div>
@@ -207,18 +207,18 @@ export const CounterfactualSimulationView: React.FC<CounterfactualSimulationView
             }`}
             onClick={() => setActiveScenario('optimal')}
           >
-            <div className="absolute top-0 right-0 bg-gradient-to-l from-amber-500 to-amber-600 text-white text-[9px] font-bold uppercase tracking-wider px-3 py-0.5 rounded-bl-lg shadow-sm flex items-center gap-1">
+            <div className="absolute top-0 right-0 bg-gradient-to-l from-amber-500 to-amber-600 text-white text-[9px] font-bold uppercase tracking-wider px-3 py-0.5 rounded-bl-lg shadow-sm flex items-center gap-1 whitespace-nowrap">
               <Sparkles className="w-3 h-3" />
               Recommended
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-bold tracking-wider uppercase text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pt-2">
+                <span className="text-xs font-bold tracking-wider uppercase text-amber-700 dark:text-amber-300 flex items-center gap-1.5 whitespace-nowrap">
                   <Sparkles className="w-4 h-4 text-amber-500" />
                   OPTIMAL WINDOW ⭐
                 </span>
-                <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 font-semibold mr-16">
+                <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 font-semibold whitespace-nowrap shrink-0">
                   Pareto Point
                 </span>
               </div>

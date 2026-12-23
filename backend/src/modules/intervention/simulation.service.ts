@@ -391,7 +391,7 @@ export class SimulationService {
   } {
     const dummyAgent: Agent = {
       id: 'gemini-research-agent',
-      name: 'Google Gemini 1.5 Flash (Governed)',
+      name: `Google ${process.env.GEMINI_MODEL || 'gemini-3.8-flash'} (Governed)`,
       type: 'external-ai-agent',
       status: 'ACTIVE',
       scopes: ['project.read', 'project.write', 'source.read'],

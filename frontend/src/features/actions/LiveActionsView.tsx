@@ -105,8 +105,12 @@ export const LiveActionsView: React.FC = () => {
     }
   };
 
-  // Helper to determine mock or stored decision based on authorization/sensitivity
-  const inferDecision = (event: ActionEvent) => {
+  // Prefer the authoritative decision stored by the backend; fall back to local inference for legacy events
+  const resolveDecision = (event: ActionEvent): string => {
+    const stored = (event.metadata?.decision as { action?: string } | undefined)?.action;
+    if (stored && ['ALLOW', 'MONITOR', 'WARN', 'CONFIRM', 'BLOCK'].includes(stored)) {
+      return stored;
+    }
     if (event.action === 'PRIVILEGE_ESCALATION' && event.authorization !== 'AUTHORIZED') return 'BLOCK';
     if (event.action === 'DELETE' && event.authorization !== 'AUTHORIZED') return 'BLOCK';
     if (event.authorization !== 'AUTHORIZED') {
@@ -181,7 +185,7 @@ export const LiveActionsView: React.FC = () => {
       ) : (
         <div className="card-tactile divide-y divide-slate-100 dark:divide-slate-800/80">
           {actions.map((act) => {
-            const decision = inferDecision(act);
+            const decision = resolveDecision(act);
             return (
               <div key={act.eventId} className="p-4 sm:p-5 transition-all">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
@@ -258,9 +262,7 @@ export const LiveActionsView: React.FC = () => {
                       const newId = e.target.value;
                       setSelectedAgentId(newId);
                       const matchingSessions = sessions.filter((s) => s.agentId === newId);
-                      if (matchingSessions.length > 0) {
-                        setSelectedSessionId(matchingSessions[0].id);
-                      }
+                      setSelectedSessionId(matchingSessions.length > 0 ? matchingSessions[0].id : '');
                     }}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-surface-800 text-slate-900 dark:text-slate-100 focus:outline-none"
                     required
@@ -283,11 +285,17 @@ export const LiveActionsView: React.FC = () => {
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-surface-800 text-slate-900 dark:text-slate-100 focus:outline-none"
                     required
                   >
-                    {sessions.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.id}
-                      </option>
-                    ))}
+                    {sessions.filter((s) => !selectedAgentId || s.agentId === selectedAgentId).length === 0 ? (
+                      <option value="">No active session for this agent</option>
+                    ) : (
+                      sessions
+                        .filter((s) => !selectedAgentId || s.agentId === selectedAgentId)
+                        .map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.id}
+                          </option>
+                        ))
+                    )}
                   </select>
                 </div>
               </div>

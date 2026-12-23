@@ -76,6 +76,8 @@ export const AuditTrailView: React.FC = () => {
           color: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/40'
         };
       case 'ACTION_BLOCKED':
+      case 'TOOL_EXECUTION_BLOCKED':
+      case 'TOOL_EXECUTION_DENIED':
       case 'RATE_LIMIT_TRIGGERED':
       case 'REQUEST_THROTTLED':
         return {
@@ -84,9 +86,23 @@ export const AuditTrailView: React.FC = () => {
         };
       case 'BURST_DETECTED':
       case 'DUPLICATE_DETECTED':
+      case 'INTERVENTION_TRIGGERED':
+      case 'TOOL_EXECUTION_HELD':
         return {
           icon: AlertTriangle,
           color: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/40'
+        };
+      case 'TOOL_EXECUTION_COMPLETED':
+      case 'TOOL_EXECUTED_AFTER_APPROVAL':
+      case 'HUMAN_REVIEW_RESOLVED':
+        return {
+          icon: ShieldCheck,
+          color: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/40'
+        };
+      case 'TOOL_EXECUTION_MONITORED':
+        return {
+          icon: ShieldAlert,
+          color: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800/40'
         };
       case 'ACTION_INGESTED':
       default:
@@ -109,7 +125,19 @@ export const AuditTrailView: React.FC = () => {
     { value: 'ACTION_MONITORED', label: 'Action Monitored' },
     { value: 'ACTION_WARNED', label: 'Action Warned' },
     { value: 'ACTION_CONFIRM_REQUIRED', label: 'Action Confirm Required' },
-    { value: 'ACTION_BLOCKED', label: 'Action Blocked' }
+    { value: 'ACTION_BLOCKED', label: 'Action Blocked' },
+    { value: 'INTERVENTION_TRIGGERED', label: 'Intervention Triggered' },
+    { value: 'HUMAN_REVIEW_RESOLVED', label: 'Human Review Resolved' },
+    { value: 'TOOL_EXECUTION_COMPLETED', label: 'Tool Execution Completed' },
+    { value: 'TOOL_EXECUTION_MONITORED', label: 'Tool Execution Monitored' },
+    { value: 'TOOL_EXECUTION_HELD', label: 'Tool Execution Held' },
+    { value: 'TOOL_EXECUTED_AFTER_APPROVAL', label: 'Tool Executed After Approval' },
+    { value: 'TOOL_EXECUTION_DENIED', label: 'Tool Execution Denied' },
+    { value: 'TOOL_EXECUTION_BLOCKED', label: 'Tool Execution Blocked' },
+    { value: 'BURST_DETECTED', label: 'Burst Detected' },
+    { value: 'DUPLICATE_DETECTED', label: 'Duplicate Detected' },
+    { value: 'RATE_LIMIT_TRIGGERED', label: 'Rate Limit Triggered' },
+    { value: 'REQUEST_THROTTLED', label: 'Request Throttled' }
   ];
 
   return (

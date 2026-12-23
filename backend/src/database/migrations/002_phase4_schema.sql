@@ -49,3 +49,20 @@ CREATE TABLE IF NOT EXISTS counterfactuals (
   optimal_rationale TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- ============================================================
+-- ROW LEVEL SECURITY (RLS) POLICIES
+-- Service Role has full access. Public access is disabled.
+-- ============================================================
+ALTER TABLE interventions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE human_decisions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE counterfactuals ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Service Role Full Access on interventions" ON interventions
+  FOR ALL USING (auth.role() = 'service_role' OR current_user = 'postgres');
+
+CREATE POLICY "Service Role Full Access on human_decisions" ON human_decisions
+  FOR ALL USING (auth.role() = 'service_role' OR current_user = 'postgres');
+
+CREATE POLICY "Service Role Full Access on counterfactuals" ON counterfactuals
+  FOR ALL USING (auth.role() = 'service_role' OR current_user = 'postgres');

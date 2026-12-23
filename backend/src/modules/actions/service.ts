@@ -250,6 +250,7 @@ export class ActionIngestionService {
 
     // 14. Evaluate Trajectory Features, Deviation, and Cumulative Risk
     const pastActions = await this.actionRepo.findBySessionId(session.id);
+    pastActions.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
     const trajectoryEval = this.trajectoryService.evaluateActionTrajectory({
       action: actionEvent,
       actionHistory: pastActions,
@@ -338,6 +339,9 @@ export class ActionIngestionService {
         console.warn(`[INTERVENTION] Failed to record pending review: ${(err as Error).message}`);
       }
     }
+
+    // 17c. Persist finalized decision and pendingInterventionId back to storage (Supabase / local disk)
+    await this.actionRepo.update(actionEvent);
 
     // 18. Structured Log of Action Ingestion
     console.log(

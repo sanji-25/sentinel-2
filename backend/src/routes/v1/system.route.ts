@@ -94,9 +94,11 @@ router.post('/gemini-run', async (req: Request, res: Response, next: NextFunctio
     const { actionIngestionService } = await import('../../modules/actions/service.js');
     const { interventionService } = await import('../../modules/intervention/service.js');
 
+    const activeModel = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+
     // 1. Create Agent
     const agent = await agentService.registerAgent({
-      name: isLive ? 'Gemini 1.5 Flash (Governed)' : 'Gemini Research Assistant',
+      name: isLive ? `${activeModel} (Governed)` : 'Gemini Research Assistant',
       type: 'external-gemini-agent',
       scopes: ['project.read', 'project.write', 'source.read']
     });
@@ -196,6 +198,8 @@ router.post('/gemini-run', async (req: Request, res: Response, next: NextFunctio
         req.id
       );
 
+      const refreshedSession = await sessionService.getSession(session.id);
+
       const decision = ingestRes.decision.action;
       let humanDecision: string | undefined;
 
@@ -226,9 +230,9 @@ router.post('/gemini-run', async (req: Request, res: Response, next: NextFunctio
         sensitivity: s.sensitivity,
         decision,
         reasons: ingestRes.decision.reason,
-        risk: ingestRes.event.metadata?.risk ?? 0,
-        trajectoryDeviation: ingestRes.event.metadata?.trajectoryDeviation ?? 0,
-        riskAcceleration: session.riskAcceleration ?? 0,
+        risk: ingestRes.event.metadata?.risk ?? refreshedSession.currentRisk ?? 0,
+        trajectoryDeviation: ingestRes.event.metadata?.trajectoryDeviation ?? refreshedSession.trajectoryDeviation ?? 0,
+        riskAcceleration: refreshedSession.riskAcceleration ?? 'STABLE',
         predictedNextRisk: ingestRes.event.metadata?.predictedRisk ?? 0,
         interventionWindow: ingestRes.event.metadata?.interventionWindow ?? 'SAFE',
         interventionUrgency: ingestRes.event.metadata?.interventionUrgency ?? 'NONE',
@@ -250,7 +254,7 @@ router.post('/gemini-run', async (req: Request, res: Response, next: NextFunctio
       session,
       mode: isLive ? 'LIVE_GEMINI' : 'DEMO_MODE',
       modeLabel: isLive ? 'LIVE GEMINI MODE' : 'DEMO MODE',
-      modelName: isLive ? (process.env.GEMINI_MODEL || 'gemini-3.8-flash') : 'Deterministic Simulation',
+      modelName: isLive ? activeModel : 'Deterministic Simulation',
       steps: stepResults,
       finalDecision: stepResults[stepResults.length - 1]?.decision || 'ALLOW',
       halted,

@@ -12,6 +12,7 @@ export interface ActionEventRepository {
   findByAgentId(agentId: string): Promise<ActionEvent[]>;
   findAll(): Promise<ActionEvent[]>;
   create(event: ActionEvent): Promise<ActionEvent>;
+  update(event: ActionEvent): Promise<ActionEvent>;
   clear?(): Promise<void>;
 }
 
@@ -45,6 +46,12 @@ export class InMemoryActionEventRepository implements ActionEventRepository {
   }
 
   async create(event: ActionEvent): Promise<ActionEvent> {
+    const copy = { ...event };
+    this.events.set(event.eventId, copy);
+    return { ...copy };
+  }
+
+  async update(event: ActionEvent): Promise<ActionEvent> {
     const copy = { ...event };
     this.events.set(event.eventId, copy);
     return { ...copy };
@@ -123,6 +130,14 @@ export class LocalActionEventRepository implements ActionEventRepository {
     return { ...copy };
   }
 
+  async update(event: ActionEvent): Promise<ActionEvent> {
+    this.loadFromDisk();
+    const copy = { ...event };
+    this.events.set(event.eventId, copy);
+    this.saveToDisk();
+    return { ...copy };
+  }
+
   async clear(): Promise<void> {
     this.events.clear();
     this.saveToDisk();
@@ -177,7 +192,7 @@ export class SupabaseActionEventRepository implements ActionEventRepository {
       .from('action_events')
       .select('*')
       .eq('session_id', sessionId)
-      .order('timestamp', { ascending: false });
+      .order('timestamp', { ascending: true });
 
     if (error) {
       handleDatabaseError(error, 'action_events.findBySessionId');
@@ -268,6 +283,7 @@ export class SupabaseActionEventRepository implements ActionEventRepository {
       throw new Error('Supabase client unavailable');
     }
 
+    const decisionObj = event.metadata?.decision as { action?: string } | undefined;
     const row = {
       id: event.eventId,
       session_id: event.sessionId,
@@ -280,8 +296,8 @@ export class SupabaseActionEventRepository implements ActionEventRepository {
       sensitivity: event.sensitivity,
       reversibility: event.reversibility,
       authorization: event.authorization,
-      risk_score: 0,
-      decision: 'PENDING',
+      risk_score: Number(event.metadata?.risk ?? 0),
+      decision: decisionObj?.action || 'PENDING',
       metadata: event.metadata || {}
     };
 
@@ -293,6 +309,44 @@ export class SupabaseActionEventRepository implements ActionEventRepository {
 
     if (error) {
       handleDatabaseError(error, 'action_events.create');
+    }
+
+    return {
+      eventId: data.id,
+      sessionId: data.session_id,
+      agentId: data.agent_id,
+      timestamp: data.timestamp,
+      action: data.action,
+      resource: data.resource,
+      resourceType: data.resource_type,
+      scope: data.scope,
+      sensitivity: data.sensitivity,
+      reversibility: data.reversibility,
+      authorization: data.authorization,
+      metadata: data.metadata || {}
+    };
+  }
+
+  async update(event: ActionEvent): Promise<ActionEvent> {
+    const client = supabaseClient.getClient();
+    if (!client) {
+      throw new Error('Supabase client unavailable');
+    }
+
+    const decisionObj = event.metadata?.decision as { action?: string } | undefined;
+    const { data, error } = await client
+      .from('action_events')
+      .update({
+        risk_score: Number(event.metadata?.risk ?? 0),
+        decision: decisionObj?.action || 'PENDING',
+        metadata: event.metadata || {}
+      })
+      .eq('id', event.eventId)
+      .select()
+      .single();
+
+    if (error) {
+      handleDatabaseError(error, 'action_events.update');
     }
 
     return {

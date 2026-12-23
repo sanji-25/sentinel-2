@@ -177,13 +177,23 @@ export class InterventionService {
       intervention.status = 'DENIED';
     }
 
-    // If REVOKE_SESSION, update session status directly
+    // If REVOKE_SESSION, update session status directly and expire sibling pending reviews
     if (payload.decision === 'REVOKE_SESSION') {
       const session = await this.sessionRepo.findById(intervention.sessionId);
       if (session) {
         session.status = 'REVOKED';
         session.endedAt = now;
         await this.sessionRepo.update(session);
+      }
+      const siblings = await this.interventionRepo.findBySessionId(intervention.sessionId);
+      for (const sib of siblings) {
+        if (sib.id !== id && sib.status === 'PENDING') {
+          sib.status = 'EXPIRED';
+          sib.resolvedAt = now;
+          sib.resolvedBy = payload.reviewerId || 'human-operator';
+          sib.resolutionNotes = 'Expired automatically after session revocation';
+          await this.interventionRepo.update(sib);
+        }
       }
     }
 
@@ -221,6 +231,7 @@ export class InterventionService {
     }
 
     const actions = await this.actionRepo.findBySessionId(sessionId);
+    actions.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
     const pending = await this.interventionRepo.findLatestBySessionId(sessionId);
 
     const latestAction = actions[actions.length - 1];

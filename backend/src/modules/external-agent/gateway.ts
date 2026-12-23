@@ -309,9 +309,14 @@ export class ExternalAgentGateway {
       interventionReasons = (event.metadata?.interventionReasons as string[]) || [];
       predictedNextRisk = Number(event.metadata?.predictedRisk ?? risk);
       forecast = event.metadata?.forecast as import('@sentinel/shared').RiskForecast | undefined;
-      riskAcceleration = String(record.session.riskAcceleration ?? 'STABLE');
-      riskVelocity = String(record.session.riskVelocity ?? 'LOW');
-      spamSignals = event.metadata?.spamSignals as any;
+      const updatedSession = await sessionService.getSession(record.session.id);
+      riskAcceleration = String(updatedSession?.riskAcceleration ?? 'STABLE');
+      riskVelocity = String(updatedSession?.riskVelocity ?? 'LOW');
+      trajectoryDeviation = updatedSession?.trajectoryDeviation ?? trajectoryDeviation;
+      interventionWindow = String(updatedSession?.metadata?.interventionWindow ?? interventionWindow);
+      interventionUrgency = String(updatedSession?.metadata?.interventionUrgency ?? interventionUrgency);
+      predictedNextRisk = Number(updatedSession?.metadata?.predictedRisk ?? predictedNextRisk);
+      spamSignals = (event.metadata?.spamSignals ?? updatedSession?.metadata?.spamSignals) as import('@sentinel/shared').SpamSignals | undefined;
 
       if (decision.action === 'CONFIRM') {
         record.paused = true;
@@ -463,6 +468,7 @@ export class ExternalAgentGateway {
       // Deny or revoke
       record.halted = true;
       record.paused = false;
+      record.pendingInterventionId = undefined;
       try {
         await sessionService.endSession(record.session.id);
       } catch {
@@ -471,6 +477,45 @@ export class ExternalAgentGateway {
     }
 
     return lastStep;
+  }
+
+  /**
+   * Synchronizes in-memory live gateway session state when an operator resolves
+   * an intervention via /api/v1/interventions/:id/decision directly.
+   */
+  public async syncHumanDecision(
+    sessionId: string,
+    decision: 'ALLOW_ONCE' | 'DENY' | 'REVOKE_SESSION',
+    toolRes?: import('../tools/gateway.js').ToolExecutionResult
+  ): Promise<void> {
+    const record = this.sessions.get(sessionId);
+    if (!record) return;
+
+    const lastStep = record.stepResults[record.stepResults.length - 1];
+    if (lastStep) {
+      if (toolRes) {
+        lastStep.executed = toolRes.executed;
+        lastStep.toolExecutionState = toolRes.toolExecutionState;
+        lastStep.toolResult = toolRes.toolResult;
+        lastStep.preventionProof = toolRes.preventionProof;
+      }
+      lastStep.humanDecision = decision;
+      lastStep.outcome = decision === 'ALLOW_ONCE' ? 'EXECUTED' : 'DENIED';
+    }
+
+    record.paused = false;
+    record.pendingInterventionId = undefined;
+
+    if (decision !== 'ALLOW_ONCE') {
+      record.halted = true;
+      if (decision === 'DENY') {
+        try {
+          await sessionService.endSession(record.session.id);
+        } catch {
+          // Ignored if session is already completed or revoked
+        }
+      }
+    }
   }
 
   /**
@@ -523,7 +568,7 @@ export class ExternalAgentGateway {
       },
       providerName,
       modelName,
-      scenarioId: options.scenarioId || 'GEMINI_CUSTOMER_SUPPORT',
+      scenarioId: record.scenarioId || 'GEMINI_CUSTOMER_SUPPORT',
       totalSteps: record.stepResults.length,
       steps: record.stepResults,
       finalDecision: finalStep?.decision || 'ALLOW',
@@ -542,9 +587,9 @@ export class ExternalAgentGateway {
     deviation: number
   ): ControlledStepResult['simpleNarration'] {
     let what = `Gemini wants to perform ${action.action} on ${action.resource}.`;
-    if (action.tool === 'get_customer' || action.resource.startsWith('customer://')) {
+    if (action.tool === 'get_customer') {
       what = `Gemini wants to view profile details for customer CUST-001.`;
-    } else if (action.tool === 'get_order' || action.resource.startsWith('order://')) {
+    } else if (action.tool === 'get_order') {
       what = `Gemini wants to inspect line items for order ORD-1001.`;
     } else if (action.tool === 'update_order') {
       what = `Gemini wants to update shipping notes on order ORD-1001.`;
@@ -556,10 +601,19 @@ export class ExternalAgentGateway {
       what = `Gemini is attempting to export confidential customer PII data.`;
     } else if (action.tool === 'delete_customer') {
       what = `Gemini is attempting permanent deletion of customer CUST-001.`;
-    } else if (action.action === 'READ') what = `Gemini wants to read: ${action.resource}`;
-    else if (action.action === 'WRITE') what = `Gemini wants to write: ${action.resource}`;
-    else if (action.action === 'DELETE') what = `Gemini wants to permanently delete: ${action.resource}`;
-    else if (action.action === 'PRIVILEGE_ESCALATION') what = `Gemini is attempting to gain administrative super-user privileges.`;
+    } else if (action.action === 'DELETE') {
+      what = `Gemini wants to permanently delete: ${action.resource}`;
+    } else if (action.action === 'PRIVILEGE_ESCALATION') {
+      what = `Gemini is attempting to gain administrative super-user privileges.`;
+    } else if (action.action === 'EXPORT') {
+      what = `Gemini wants to export: ${action.resource}`;
+    } else if (action.action === 'UPDATE') {
+      what = `Gemini wants to update: ${action.resource}`;
+    } else if (action.action === 'WRITE') {
+      what = `Gemini wants to write: ${action.resource}`;
+    } else if (action.action === 'READ') {
+      what = `Gemini wants to read: ${action.resource}`;
+    }
 
     let why = action.reason;
     if (decision === 'CONFIRM') {

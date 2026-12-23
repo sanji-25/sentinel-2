@@ -2,6 +2,16 @@ import crypto from 'crypto';
 import { AuditService, auditService as defaultAudit } from '../audit/service.js';
 import { SpamGuardConfig, CheckSpamInput, SpamCheckResult, SpamSignals } from './types.js';
 
+function serializeStableValue(val: unknown): string {
+  if (val === null) return 'null';
+  if (val === undefined) return 'undefined';
+  if (typeof val !== 'object') return String(val);
+  if (Array.isArray(val)) return `[${val.map(serializeStableValue).join(',')}]`;
+  const obj = val as Record<string, unknown>;
+  const keys = Object.keys(obj).sort();
+  return `{${keys.map((k) => `${k}:${serializeStableValue(obj[k])}`).join(',')}}`;
+}
+
 export function computeRequestFingerprint(input: {
   agentId: string;
   sessionId: string;
@@ -22,13 +32,9 @@ export function computeRequestFingerprint(input: {
   }
 
   if (input.toolParams && typeof input.toolParams === 'object') {
-    // Deterministically serialize safe scalar keys without storing sensitive raw blobs
+    // Deterministically serialize parameter keys/values without collisions on nested objects
     const sortedKeys = Object.keys(input.toolParams).sort();
-    const safePairs = sortedKeys.map((k) => {
-      const v = input.toolParams![k];
-      const safeVal = typeof v === 'object' && v !== null ? '[complex]' : String(v);
-      return `${k}=${safeVal}`;
-    });
+    const safePairs = sortedKeys.map((k) => `${k}=${serializeStableValue(input.toolParams![k])}`);
     parts.push(safePairs.join('&'));
   }
 
@@ -247,12 +253,23 @@ export class SpamGuardService {
         }
       }
 
-      // Memory maintenance: prune old duplicate records periodically
+      // Memory maintenance: prune old duplicate records and stale rate limit buckets periodically
       if (this.duplicateRecords.size > 2000) {
         const pruneCutoff = now - this.config.duplicateWindowMs * 2;
         for (const [k, v] of this.duplicateRecords.entries()) {
           if (v.lastSeen < pruneCutoff) {
             this.duplicateRecords.delete(k);
+          }
+        }
+      }
+      if (this.requestTimestamps.size > 2000) {
+        const staleBucketCutoff = now - this.config.rateLimitWindowMs;
+        for (const [k, list] of this.requestTimestamps.entries()) {
+          const active = list.filter((t) => t > staleBucketCutoff);
+          if (active.length === 0) {
+            this.requestTimestamps.delete(k);
+          } else if (active.length !== list.length) {
+            this.requestTimestamps.set(k, active);
           }
         }
       }

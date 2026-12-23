@@ -21,6 +21,20 @@ export interface ScenarioStepResult {
   window?: string;
   urgency?: string;
   recommendation?: string;
+  pendingInterventionId?: string;
+}
+
+export interface ScenarioCounterfactualPath {
+  path?: 'EARLY' | 'RECOMMENDED' | 'LATE';
+  estimatedRiskPrevented?: string;
+  interventionCost?: string;
+  workflowDisruption?: string;
+  potentialImpact?: string;
+  explanation?: string;
+  // Legacy fallback fields
+  riskAtDecision?: number;
+  disruptionCost?: number;
+  label?: string;
 }
 
 export interface ScenarioRunResult {
@@ -28,6 +42,7 @@ export interface ScenarioRunResult {
   scenarioName: string;
   agentId: string;
   sessionId: string;
+  pendingInterventionId?: string;
   session: Record<string, unknown>;
   results: ScenarioStepResult[];
   decisions: { stepLabel: string; action: string }[];
@@ -59,9 +74,9 @@ export interface ScenarioRunResult {
       confidence?: number;
     };
     counterfactual?: {
-      early?: { riskAtDecision?: number; disruptionCost?: number; label?: string };
-      recommended?: { riskAtDecision?: number; disruptionCost?: number; label?: string };
-      late?: { riskAtDecision?: number; disruptionCost?: number; label?: string };
+      early?: ScenarioCounterfactualPath;
+      recommended?: ScenarioCounterfactualPath;
+      late?: ScenarioCounterfactualPath;
       optimalRationale?: string;
     };
   };

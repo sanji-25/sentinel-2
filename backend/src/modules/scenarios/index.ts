@@ -420,7 +420,9 @@ export interface ScenarioRunResult {
     window?: string;
     urgency?: string;
     recommendation?: string;
+    pendingInterventionId?: string;
   }[];
+  pendingInterventionId?: string;
   decisions: {
     stepLabel: string;
     action: string;
@@ -490,7 +492,8 @@ export async function runScenario(scenarioId: string): Promise<ScenarioRunResult
       state: refreshedSession.trajectoryState || 'NORMAL',
       window: ingestResult.event.metadata?.interventionWindow as string | undefined,
       urgency: ingestResult.event.metadata?.interventionUrgency as string | undefined,
-      recommendation: ingestResult.event.metadata?.recommendedAction as string | undefined
+      recommendation: ingestResult.event.metadata?.recommendedAction as string | undefined,
+      pendingInterventionId: ingestResult.event.metadata?.pendingInterventionId as string | undefined
     });
 
     decisionsList.push({
@@ -503,6 +506,9 @@ export async function runScenario(scenarioId: string): Promise<ScenarioRunResult
   const finalTrajectory = await trajectoryService.getSessionTrajectory(session.id);
   const finalSession = await sessionService.getSession(session.id);
   const interventionData = await interventionService.getSessionIntervention(session.id);
+  const latestPendingId = interventionData.pendingReview?.status === 'PENDING'
+    ? interventionData.pendingReview.id
+    : [...stepResults].reverse().find((r) => r.pendingInterventionId)?.pendingInterventionId;
 
   const runResult: ScenarioRunResult = {
     scenarioId: scenario.id,
@@ -515,6 +521,7 @@ export async function runScenario(scenarioId: string): Promise<ScenarioRunResult
     forecast: interventionData.analysis.forecast!,
     counterfactual: interventionData.analysis.counterfactual!,
     results: stepResults,
+    pendingInterventionId: latestPendingId,
     decisions: decisionsList,
     finalTelemetry: {
       currentRisk: finalSession.currentRisk,

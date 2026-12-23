@@ -123,6 +123,7 @@ export const LiveAgentView: React.FC = () => {
   const [selectedScenario, setSelectedScenario] = useState<string>('GEMINI_CUSTOMER_SUPPORT');
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [agentId, setAgentId] = useState<string | null>(null);
+  const [agentName, setAgentName] = useState<string | null>(null);
   const [sessionStatus, setSessionStatus] = useState<'IDLE' | 'LIVE' | 'PAUSED' | 'BLOCKED' | 'COMPLETED'>('IDLE');
   const [steps, setSteps] = useState<ControlledStepResult[]>([]);
   const [selectedStepIndex, setSelectedStepIndex] = useState<number>(0);
@@ -131,20 +132,40 @@ export const LiveAgentView: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [isSubmittingDecision, setIsSubmittingDecision] = useState<boolean>(false);
   const [isReplaying, setIsReplaying] = useState<boolean>(false);
+  const [isResettingStore, setIsResettingStore] = useState<boolean>(false);
   const streamEndRef = useRef<HTMLDivElement>(null);
+  const replayIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const continueTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMountedRef = useRef<boolean>(true);
+  const MAX_SESSION_STEPS = 7;
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (replayIntervalRef.current) clearInterval(replayIntervalRef.current);
+      if (continueTimeoutRef.current) clearTimeout(continueTimeoutRef.current);
+    };
+  }, []);
 
   // Auto-play chronological session replay
   const handleReplaySession = () => {
     if (steps.length < 2 || isRunning) return;
+    if (replayIntervalRef.current) clearInterval(replayIntervalRef.current);
     setIsReplaying(true);
     let idx = 0;
     setSelectedStepIndex(0);
-    const interval = setInterval(() => {
+    replayIntervalRef.current = setInterval(() => {
       idx++;
+      if (!isMountedRef.current) {
+        if (replayIntervalRef.current) clearInterval(replayIntervalRef.current);
+        return;
+      }
       if (idx < steps.length) {
         setSelectedStepIndex(idx);
       } else {
-        clearInterval(interval);
+        if (replayIntervalRef.current) clearInterval(replayIntervalRef.current);
+        replayIntervalRef.current = null;
         setIsReplaying(false);
       }
     }, 1200);
@@ -154,9 +175,21 @@ export const LiveAgentView: React.FC = () => {
   const fetchCustomerStore = async () => {
     try {
       const data = await apiClient.get<any>('/v1/tools/customer-store');
-      setCustomerStore(data.data || data);
+      if (isMountedRef.current) setCustomerStore(data.data || data);
     } catch {
       // Ignored
+    }
+  };
+
+  const handleResetCustomerStore = async () => {
+    setIsResettingStore(true);
+    try {
+      const data = await apiClient.post<any>('/v1/tools/customer-store/reset', {});
+      if (isMountedRef.current) setCustomerStore(data.data || data);
+    } catch (err) {
+      if (isMountedRef.current) setError((err as Error).message || 'Failed to reset simulated customer store');
+    } finally {
+      if (isMountedRef.current) setIsResettingStore(false);
     }
   };
 
@@ -164,7 +197,7 @@ export const LiveAgentView: React.FC = () => {
   const fetchStatus = async () => {
     try {
       const data = await apiClient.get<any>('/v1/live-agent/status');
-      setProviderStatus(data.data || data);
+      if (isMountedRef.current) setProviderStatus(data.data || data);
     } catch {
       // Ignored
     }
@@ -180,11 +213,69 @@ export const LiveAgentView: React.FC = () => {
     streamEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [steps]);
 
+  const runStepsFrom = async (activeSessionId: string, startingStepCount: number) => {
+    let currentStatus: 'LIVE' | 'PAUSED' | 'BLOCKED' | 'COMPLETED' = 'LIVE';
+    let stepNum = startingStepCount;
+
+    while (stepNum < MAX_SESSION_STEPS && currentStatus === 'LIVE' && isMountedRef.current) {
+      stepNum++;
+      setStreamProgressText(`Agent proposing action (Step ${stepNum})...`);
+
+      const rawStep: any = await apiClient.post<any>(
+        '/v1/live-agent/step',
+        { sessionId: activeSessionId }
+      );
+      if (!isMountedRef.current) return;
+
+      const stepData: ControlledStepResult = rawStep.data || rawStep;
+
+      setStreamProgressText(`Evaluating trajectory & risk (Step ${stepNum}: ${stepData.proposedAction?.action || 'ACTION'})...`);
+      setSteps((prev) => {
+        const next = [...prev, stepData];
+        setSelectedStepIndex(next.length - 1);
+        return next;
+      });
+      await fetchCustomerStore();
+
+      if (stepData.decision === 'CONFIRM') {
+        currentStatus = 'PAUSED';
+        setSessionStatus('PAUSED');
+        setStreamProgressText('Intervention Window Triggered // Awaiting Human Confirmation');
+        break;
+      }
+
+      if (stepData.decision === 'BLOCK') {
+        currentStatus = 'BLOCKED';
+        setSessionStatus('BLOCKED');
+        setStreamProgressText('Execution Halted // Sentinel Policy BLOCK Enforcement');
+        break;
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 750));
+    }
+
+    if (currentStatus === 'LIVE' && isMountedRef.current) {
+      setSessionStatus('COMPLETED');
+      setStreamProgressText('Session completed. All actions governed.');
+    }
+  };
+
   // Execute full guided demo
   const handleStartSession = async () => {
+    if (continueTimeoutRef.current) {
+      clearTimeout(continueTimeoutRef.current);
+      continueTimeoutRef.current = null;
+    }
+    if (replayIntervalRef.current) {
+      clearInterval(replayIntervalRef.current);
+      replayIntervalRef.current = null;
+      setIsReplaying(false);
+    }
+
     setIsRunning(true);
     setError(null);
     setSteps([]);
+    setSelectedStepIndex(0);
     setSessionStatus('LIVE');
     setStreamProgressText('Starting governed agent session...');
 
@@ -196,56 +287,23 @@ export const LiveAgentView: React.FC = () => {
 
       const newSessionId = startData.session?.id || startData.data?.session?.id || startData.id;
       const newAgentId = startData.agent?.id || startData.data?.agent?.id;
+      const newAgentName = startData.agent?.name || startData.data?.agent?.name || null;
       setSessionId(newSessionId);
       setAgentId(newAgentId);
+      setAgentName(newAgentName);
 
       // 2. Step through actions iteratively
-      let currentStatus: 'LIVE' | 'PAUSED' | 'BLOCKED' | 'COMPLETED' = 'LIVE';
-      let stepNum = 0;
-      const maxSteps = 7;
-
-      while (stepNum < maxSteps && currentStatus === 'LIVE') {
-        stepNum++;
-        setStreamProgressText(`Agent proposing action (Step ${stepNum})...`);
-
-        const rawStep: any = await apiClient.post<any>(
-          '/v1/live-agent/step',
-          { sessionId: newSessionId }
-        );
-        const stepData: ControlledStepResult = rawStep.data || rawStep;
-
-        setStreamProgressText(`Evaluating trajectory & risk (Step ${stepNum}: ${stepData.proposedAction?.action || 'ACTION'})...`);
-        setSteps((prev) => [...prev, stepData]);
-        setSelectedStepIndex(stepNum - 1);
-        await fetchCustomerStore();
-
-        if (stepData.decision === 'CONFIRM') {
-          currentStatus = 'PAUSED';
-          setSessionStatus('PAUSED');
-          setStreamProgressText('Intervention Window Triggered // Awaiting Human Confirmation');
-          break; // Stop automated loop to await human interaction
-        }
-
-        if (stepData.decision === 'BLOCK') {
-          currentStatus = 'BLOCKED';
-          setSessionStatus('BLOCKED');
-          setStreamProgressText('Execution Halted // Sentinel Policy BLOCK Enforcement');
-          break;
-        }
-
-        await new Promise((resolve) => setTimeout(resolve, 800));
-      }
-
-      if (currentStatus === 'LIVE') {
-        setSessionStatus('COMPLETED');
-        setStreamProgressText('Session completed. All actions governed.');
-      }
+      await runStepsFrom(newSessionId, 0);
     } catch (err) {
-      setError((err as Error).message);
-      setSessionStatus('IDLE');
-      setStreamProgressText('');
+      if (isMountedRef.current) {
+        setError((err as Error).message);
+        setSessionStatus('IDLE');
+        setStreamProgressText('');
+      }
     } finally {
-      setIsRunning(false);
+      if (isMountedRef.current) {
+        setIsRunning(false);
+      }
     }
   };
 
@@ -253,6 +311,7 @@ export const LiveAgentView: React.FC = () => {
   const handleHumanDecision = async (decision: 'ALLOW_ONCE' | 'DENY' | 'REVOKE_SESSION') => {
     if (!sessionId) return;
     setIsSubmittingDecision(true);
+    setError(null);
     try {
       await apiClient.post('/v1/live-agent/decision', {
         sessionId,
@@ -264,51 +323,59 @@ export const LiveAgentView: React.FC = () => {
       // Refresh customer store immediately after human decision
       await fetchCustomerStore();
 
-      // Update local step with decision
+      const completedStepCount = steps.length;
+
+      // Update local step immutably with operator decision
       setSteps((prev) => {
+        if (prev.length === 0) return prev;
         const copy = [...prev];
         const last = copy[copy.length - 1];
-        if (last) {
-          last.humanDecision = decision;
-          if (decision === 'ALLOW_ONCE') {
-            last.executed = true;
-            last.toolExecutionState = 'SUCCESS';
-          } else {
-            last.executed = false;
-            last.toolExecutionState = 'DENIED_NOT_EXECUTED';
-          }
-        }
+        copy[copy.length - 1] = {
+          ...last,
+          humanDecision: decision,
+          executed: decision === 'ALLOW_ONCE',
+          outcome: decision === 'ALLOW_ONCE' ? 'EXECUTED' : 'DENIED',
+          toolExecutionState: decision === 'ALLOW_ONCE' ? 'SUCCESS' : 'DENIED_NOT_EXECUTED'
+        };
         return copy;
       });
 
       if (decision === 'ALLOW_ONCE') {
+        if (completedStepCount >= MAX_SESSION_STEPS) {
+          setSessionStatus('COMPLETED');
+          setStreamProgressText('Session completed. All actions governed.');
+          return;
+        }
         setSessionStatus('LIVE');
-        // Resume next step
         setIsRunning(true);
-        setTimeout(async () => {
+        setStreamProgressText('Approved once. Resuming governed agent session...');
+        continueTimeoutRef.current = setTimeout(async () => {
           try {
-            const rawNext: any = await apiClient.post<any>(
-              '/v1/live-agent/step',
-              { sessionId }
-            );
-            const nextStepData: ControlledStepResult = rawNext.data || rawNext;
-            setSteps((prev) => [...prev, nextStepData]);
-            setSelectedStepIndex(steps.length);
-            await fetchCustomerStore();
-            setSessionStatus(nextStepData.decision === 'BLOCK' ? 'BLOCKED' : 'COMPLETED');
-          } catch {
-            setSessionStatus('COMPLETED');
+            await runStepsFrom(sessionId, completedStepCount);
+          } catch (err) {
+            if (isMountedRef.current) {
+              setError((err as Error).message || 'Failed to resume governed session');
+              setSessionStatus('PAUSED');
+              setStreamProgressText('');
+            }
           } finally {
-            setIsRunning(false);
+            if (isMountedRef.current) {
+              setIsRunning(false);
+            }
           }
-        }, 600);
+        }, 500);
       } else {
         setSessionStatus('BLOCKED');
+        setStreamProgressText(
+          decision === 'DENY'
+            ? 'Action denied by operator. Session halted.'
+            : 'Agent stopped by operator. Session revoked.'
+        );
       }
     } catch (err) {
-      setError((err as Error).message);
+      if (isMountedRef.current) setError((err as Error).message);
     } finally {
-      setIsSubmittingDecision(false);
+      if (isMountedRef.current) setIsSubmittingDecision(false);
     }
   };
 
@@ -396,7 +463,7 @@ export const LiveAgentView: React.FC = () => {
             </h1>
 
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-slate-600 dark:text-slate-400 font-medium">
-              <div>Agent: <span className="text-slate-900 dark:text-slate-100 font-semibold">{selectedScenario === 'GEMINI_CUSTOMER_SUPPORT' ? 'Gemini Support Agent' : 'Gemini Research Agent'} {agentId ? `(${agentId})` : ''}</span></div>
+              <div>Agent: <span className="text-slate-900 dark:text-slate-100 font-semibold">{agentName || (selectedScenario === 'GEMINI_CUSTOMER_SUPPORT' ? 'Gemini Support Agent' : 'Gemini Research Agent')} {agentId ? `(${agentId})` : ''}</span></div>
               <div>Provider: <span className="text-indigo-600 dark:text-indigo-400 font-semibold">{providerStatus?.providerName || 'Google Gemini'}</span></div>
               <div>Model: <span className="text-slate-900 dark:text-slate-100 font-mono font-semibold">{providerStatus?.modelName || 'gemini-3.8-flash'}</span></div>
               <div>Mode: <span className={`font-semibold ${
@@ -723,7 +790,7 @@ export const LiveAgentView: React.FC = () => {
         <div className="card-tactile p-3 border-slate-200 dark:border-slate-800">
           <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">Agent</span>
           <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate block mt-1">
-            {selectedScenario === 'GEMINI_CUSTOMER_SUPPORT' ? 'Gemini Support Agent' : 'Gemini Research Agent'}
+            {agentName || (selectedScenario === 'GEMINI_CUSTOMER_SUPPORT' ? 'Gemini Support Agent' : 'Gemini Research Agent')}
           </span>
         </div>
 
@@ -1245,16 +1312,28 @@ export const LiveAgentView: React.FC = () => {
 
       {/* Live Simulated Customer & Order Data Store Panel */}
       <div className="card-tactile p-4 border-slate-200 dark:border-slate-800 bg-surface-50/50 dark:bg-surface-900/50 space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
               Simulated Customer & Order Data Store // Live In-Memory State
             </h3>
           </div>
-          <span className="text-[11px] font-mono text-slate-400">
-            Resource Isolation: Zero Direct Tool Authority for Gemini
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="text-[11px] font-mono text-slate-400">
+              Resource Isolation: Zero Direct Tool Authority for Gemini
+            </span>
+            <button
+              type="button"
+              onClick={handleResetCustomerStore}
+              disabled={isResettingStore || isRunning}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-surface-primary dark:bg-surface-800 hover:bg-surface-100 dark:hover:bg-surface-700 text-[11px] font-medium text-slate-700 dark:text-slate-300 disabled:opacity-50 transition-colors cursor-pointer"
+              title="Reset simulated customer and order data to initial demo state"
+            >
+              <RotateCcw className={`w-3 h-3 ${isResettingStore ? 'animate-spin' : ''}`} />
+              <span>{isResettingStore ? 'Resetting...' : 'Reset Store'}</span>
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

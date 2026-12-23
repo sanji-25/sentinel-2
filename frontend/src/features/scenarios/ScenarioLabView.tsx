@@ -130,14 +130,13 @@ function WindowBadge({ window }: { window?: string }) {
 // ─── Intervention Panel ───────────────────────────────────────────────────────
 interface InterventionPanelProps {
   step: ScenarioStepResult;
-  result: ScenarioRunResult;
+  pendingInterventionId?: string;
   onDecision: (decision: 'ALLOW_ONCE' | 'DENY' | 'REVOKE_SESSION') => Promise<void>;
   isSubmitting: boolean;
   decisionMade: string | null;
 }
 
-function InterventionPanel({ step, result, onDecision, isSubmitting, decisionMade }: InterventionPanelProps) {
-  const pendingInterventionId = (result.session as Record<string, unknown>)?.pendingInterventionId as string | undefined;
+function InterventionPanel({ step, pendingInterventionId, onDecision, isSubmitting, decisionMade }: InterventionPanelProps) {
 
   return (
     <div className="rounded-2xl border-2 border-orange-400 dark:border-orange-600 bg-orange-50 dark:bg-orange-950/20 overflow-hidden shadow-tactile-hover">
@@ -257,16 +256,42 @@ function CounterfactualDisplay({ result }: { result: ScenarioRunResult }) {
             </div>
             {data ? (
               <div className="space-y-2">
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-500">Risk at decision</span>
-                  <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{data.riskAtDecision ?? '—'}</span>
-                </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-500">Disruption cost</span>
-                  <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{data.disruptionCost ?? '—'}</span>
-                </div>
-                {data.label && (
-                  <div className="text-[11px] text-slate-500 italic mt-1">{data.label}</div>
+                {data.estimatedRiskPrevented !== undefined ? (
+                  <>
+                    <div className="flex items-baseline justify-between gap-2 text-xs">
+                      <span className="text-slate-500">Risk prevented</span>
+                      <span className="font-mono font-bold text-slate-800 dark:text-slate-200 shrink-0">{data.estimatedRiskPrevented}</span>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2 text-xs">
+                      <span className="text-slate-500">Intervention cost</span>
+                      <span className="font-mono font-bold text-slate-800 dark:text-slate-200 shrink-0">{data.interventionCost ?? '—'}</span>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2 text-xs">
+                      <span className="text-slate-500">Workflow disruption</span>
+                      <span className="font-mono font-bold text-slate-800 dark:text-slate-200 shrink-0">{data.workflowDisruption ?? '—'}</span>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2 text-xs">
+                      <span className="text-slate-500">Potential impact</span>
+                      <span className="font-mono font-bold text-slate-800 dark:text-slate-200 shrink-0">{data.potentialImpact ?? '—'}</span>
+                    </div>
+                    {data.explanation && (
+                      <div className="text-[11px] text-slate-500 italic mt-1 leading-relaxed">{data.explanation}</div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-baseline justify-between gap-2 text-xs">
+                      <span className="text-slate-500">Risk at decision</span>
+                      <span className="font-mono font-bold text-slate-800 dark:text-slate-200 shrink-0">{data.riskAtDecision ?? '—'}</span>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2 text-xs">
+                      <span className="text-slate-500">Disruption cost</span>
+                      <span className="font-mono font-bold text-slate-800 dark:text-slate-200 shrink-0">{data.disruptionCost ?? '—'}</span>
+                    </div>
+                    {data.label && (
+                      <div className="text-[11px] text-slate-500 italic mt-1">{data.label}</div>
+                    )}
+                  </>
                 )}
               </div>
             ) : (
@@ -306,6 +331,7 @@ export const ScenarioLabView: React.FC = () => {
   const [isRunning, setIsRunning] = useState(false);
   const [runResult, setRunResult] = useState<ScenarioRunResult | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
+  const [pendingInterventionId, setPendingInterventionId] = useState<string | undefined>(undefined);
 
   // Animated step-by-step display
   const [visibleSteps, setVisibleSteps] = useState<ScenarioStepResult[]>([]);
@@ -315,15 +341,21 @@ export const ScenarioLabView: React.FC = () => {
   // Intervention panel
   const [isSubmittingDecision, setIsSubmittingDecision] = useState(false);
   const [decisionMade, setDecisionMade] = useState<string | null>(null);
+  const [decisionError, setDecisionError] = useState<string | null>(null);
 
   const stepsEndRef = useRef<HTMLDivElement>(null);
 
-  // Load scenarios
+  // Load scenarios and clean up animation timers on unmount
   useEffect(() => {
     scenariosApi.list()
       .then(setScenarios)
       .catch((e) => setListError(e.message || 'Failed to load scenarios'))
       .finally(() => setIsLoadingList(false));
+
+    return () => {
+      animTimeouts.current.forEach(clearTimeout);
+      animTimeouts.current = [];
+    };
   }, []);
 
   // Animate steps after run
@@ -352,14 +384,36 @@ export const ScenarioLabView: React.FC = () => {
     setIsRunning(true);
     setRunResult(null);
     setRunError(null);
+    setPendingInterventionId(undefined);
     setVisibleSteps([]);
     setAnimationDone(false);
     setDecisionMade(null);
+    setDecisionError(null);
     animTimeouts.current.forEach(clearTimeout);
+    animTimeouts.current = [];
 
     try {
       const result = await scenariosApi.run(scenario.id);
       setRunResult(result);
+
+      const optStep = result.results.find((r) => r.window === 'OPTIMAL_WINDOW' && r.pendingInterventionId);
+      let resolvedPendingId =
+        optStep?.pendingInterventionId ||
+        result.pendingInterventionId ||
+        (result.session as Record<string, unknown>)?.pendingInterventionId as string | undefined ||
+        [...result.results].reverse().find((r) => r.pendingInterventionId)?.pendingInterventionId;
+
+      if (!resolvedPendingId && result.sessionId) {
+        try {
+          const pendingList = await interventionsApi.listPending();
+          const match = pendingList.find((p) => p.sessionId === result.sessionId && p.status === 'PENDING');
+          resolvedPendingId = match?.id;
+        } catch {
+          // Non-fatal fallback lookup
+        }
+      }
+      setPendingInterventionId(resolvedPendingId);
+
       animateSteps(result.results);
     } catch (e: unknown) {
       setRunError((e as Error).message || 'Scenario run failed');
@@ -369,17 +423,39 @@ export const ScenarioLabView: React.FC = () => {
   };
 
   const handleDecision = async (decision: 'ALLOW_ONCE' | 'DENY' | 'REVOKE_SESSION') => {
-    if (!runResult) return;
-    const pendingId = (runResult.session as Record<string, unknown>)?.pendingInterventionId as string | undefined;
-    if (!pendingId) return;
+    if (!runResult || !pendingInterventionId) return;
 
     setIsSubmittingDecision(true);
+    setDecisionError(null);
     try {
-      await interventionsApi.submitDecision(pendingId, { decision, reviewerId: 'human-operator', reason: 'Scenario Lab decision' });
+      await interventionsApi.submitDecision(pendingInterventionId, {
+        decision,
+        reviewerId: 'human-operator',
+        reason: 'Scenario Lab decision'
+      });
+
+      // Deterministic scenario replays execute all steps upfront, so clear any sibling pending
+      // reviews belonging to this same scenario session when denying or revoking.
+      if (decision !== 'ALLOW_ONCE' && runResult.sessionId) {
+        const siblingIds = Array.from(
+          new Set(
+            runResult.results
+              .map((r) => r.pendingInterventionId)
+              .filter((id): id is string => Boolean(id) && id !== pendingInterventionId)
+          )
+        );
+        for (const sibId of siblingIds) {
+          await interventionsApi.submitDecision(sibId, {
+            decision,
+            reviewerId: 'human-operator',
+            reason: `Cascaded from Scenario Lab ${decision}`
+          }).catch(() => undefined);
+        }
+      }
+
       setDecisionMade(decision);
     } catch (e: unknown) {
-      // Decision UI is prototype — record locally even if API fails
-      setDecisionMade(decision);
+      setDecisionError((e as Error).message || 'Failed to record intervention decision');
     } finally {
       setIsSubmittingDecision(false);
     }
@@ -612,13 +688,20 @@ export const ScenarioLabView: React.FC = () => {
 
               {/* Intervention panel - show when optimal window is found */}
               {animationDone && optimalStep && !decisionMade && runResult.finalTelemetry.state !== 'NORMAL' && (
-                <InterventionPanel
-                  step={optimalStep}
-                  result={runResult}
-                  onDecision={handleDecision}
-                  isSubmitting={isSubmittingDecision}
-                  decisionMade={decisionMade}
-                />
+                <>
+                  {decisionError && (
+                    <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/40 text-xs text-rose-700 dark:text-rose-300">
+                      {decisionError}
+                    </div>
+                  )}
+                  <InterventionPanel
+                    step={optimalStep}
+                    pendingInterventionId={pendingInterventionId}
+                    onDecision={handleDecision}
+                    isSubmitting={isSubmittingDecision}
+                    decisionMade={decisionMade}
+                  />
+                </>
               )}
 
               {/* Final telemetry */}
