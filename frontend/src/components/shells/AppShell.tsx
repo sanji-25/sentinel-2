@@ -12,7 +12,15 @@ import { ReactNode } from 'react';
 
 export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [activeSection, setActiveSection] = useState('dashboard');
+
+  React.useEffect(() => {
+    if (!mobileNavOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileNavOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [mobileNavOpen]);
 
   return (
     <div className="min-h-screen flex flex-col bg-surface-50 dark:bg-surface-900 transition-colors">
@@ -27,10 +35,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
       <div className="flex-1 flex overflow-hidden">
         {/* Desktop Navigation Rail */}
         <aside className="hidden md:flex">
-          <NavigationRail
-            activeId={activeSection}
-            onSelect={(id) => setActiveSection(id)}
-          />
+          <NavigationRail />
         </aside>
 
         {/* Mobile Navigation Drawer */}
@@ -40,16 +45,10 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             onClick={() => setMobileNavOpen(false)}
           >
             <div
-              className="w-64 h-full bg-white dark:bg-surface-primary shadow-2xl"
+              className="w-64 max-w-full h-full overflow-y-auto bg-white dark:bg-surface-primary shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
-              <NavigationRail
-                activeId={activeSection}
-                onSelect={(id) => {
-                  setActiveSection(id);
-                  setMobileNavOpen(false);
-                }}
-              />
+              <NavigationRail onSelect={() => setMobileNavOpen(false)} />
             </div>
           </div>
         )}
