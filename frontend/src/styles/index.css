@@ -64,3 +64,66 @@
     animation: none;
   }
 }
+
+/* Responsive layout and interaction states */
+
+#root main {
+  min-width: 0;
+  background: radial-gradient(ellipse 78% 440px at 0 0, #3478e610, transparent), var(--bg-app);
+}
+#root main .max-w-7xl { width:100%; min-width:0; }
+#root main h1 { font-size:clamp(1.625rem,2.65vw,2.375rem); line-height:1.2; letter-spacing:-.04em; }
+#root main h2 { letter-spacing:-.025em; line-height:1.28; }
+#root main .card-tactile {
+  min-width:0;
+  border:1px solid var(--border-subtle);
+  border-radius:18px;
+  box-shadow:0 4px 16px #10294408;
+  background: linear-gradient(120deg,#3e7af905,transparent 65%),var(--bg-surface-primary);
+  transition: border-color .18s,box-shadow .18s;
+}
+#root main .card-tactile:hover { transform:none; border-color:var(--border-medium); }
+#root main .card-tactile:focus-within { border-color:var(--border-focus); }
+#root main :is(.card-tactile,.recharts-wrapper,td) { font-variant-numeric:tabular-nums slashed-zero; }
+#root main :is(.text-xs,.chip-pill) { font-size:.8125rem; line-height:1.45; }
+#root main .grid > * { min-width:0; }
+#root main .recharts-responsive-container { max-width:100%; }
+#root aside button[aria-current="page"] { box-shadow: inset 3px 0 var(--border-focus); }
+@media (max-width:640px) {
+  #root main { padding:16px; }
+  #root main .card-tactile { border-radius:14px; }
+  #root main button { min-height:40px; }
+  #root main .card-tactile:has(table) { overflow-x:auto; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes surface-entry {
+    from { opacity: 0; translate: 0 6px; }
+    to { opacity: 1; translate: 0 0; }
+  }
+  main .grid > .card-tactile { animation: surface-entry 320ms cubic-bezier(.22,.75,.25,1) backwards; }
+  main .grid > .card-tactile:nth-child(2) { animation-delay: 55ms; }
+  main .grid > .card-tactile:nth-child(3) { animation-delay: 110ms; }
+  main .grid > .card-tactile:nth-child(4) { animation-delay: 165ms; }
+  main button:active:not(:disabled) { scale: .98; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #root, #root *, #root *::before, #root *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+#root :is(a, button, input, textarea, select, [tabindex="0"]):focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 3px;
+}
+#root :is(h1,h2,h3) { text-wrap: balance; }
+#root :is(code, time, .tabular-nums) { font-variant-numeric: tabular-nums slashed-zero; }
+@media (pointer: coarse) {
+  #root :is(input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="password"], textarea, select) {
+    font-size: max(16px, 1rem);
+  }
+}
