@@ -67,7 +67,7 @@ export class ExternalAgentGateway {
       modelName: isConfigured ? this.geminiProvider.modelName : this.mockProvider.modelName,
       isConfigured,
       statusText: isConfigured
-        ? 'Gemini Connected'
+        ? 'Gemini configured'
         : 'Gemini is not configured — running deterministic demo agent.',
       activeSessionsCount: this.sessions.size,
       supportedScenarios: [
