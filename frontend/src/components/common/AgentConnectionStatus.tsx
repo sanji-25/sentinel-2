@@ -5,7 +5,7 @@ import { apiClient } from '../../api/client';
 interface ConnectionStatusData {
   sentinelCore: string;
   externalAgent: string;
-  gemini: 'LIVE' | 'DEMO' | 'DISCONNECTED';
+  gemini: 'LIVE' | 'CONFIGURED' | 'CHECKING' | 'DEMO' | 'DISCONNECTED';
   demoMode?: boolean;
   geminiMode?: boolean;
 }
@@ -15,9 +15,9 @@ export const AgentConnectionStatus: React.FC<{ compact?: boolean; className?: st
   className = ''
 }) => {
   const [status, setStatus] = useState<ConnectionStatusData>({
-    sentinelCore: 'CONNECTED',
-    externalAgent: 'CONNECTED',
-    gemini: 'DEMO'
+    sentinelCore: 'CHECKING',
+    externalAgent: 'CHECKING',
+    gemini: 'CHECKING'
   });
 
   useEffect(() => {
@@ -29,7 +29,9 @@ export const AgentConnectionStatus: React.FC<{ compact?: boolean; className?: st
           setStatus(data);
         }
       } catch {
-        // Fallback to default state
+        if (isMounted) setStatus({
+          sentinelCore: 'UNAVAILABLE', externalAgent: 'UNKNOWN', gemini: 'DISCONNECTED'
+        });
       }
     };
     fetchStatus();
@@ -43,6 +45,7 @@ export const AgentConnectionStatus: React.FC<{ compact?: boolean; className?: st
   const getGeminiBadgeClass = () => {
     switch (status.gemini) {
       case 'LIVE':
+      case 'CONFIGURED':
         return {
           bg: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40',
           dot: 'bg-emerald-500 dark:bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]'
@@ -70,7 +73,7 @@ export const AgentConnectionStatus: React.FC<{ compact?: boolean; className?: st
           <span className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">Gemini:</span>
           <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap ${geminiColors.bg}`}>
             <span className={`w-1.5 h-1.5 rounded-full ${geminiColors.dot}`} />
-            {status.gemini}
+            {status.gemini === 'LIVE' ? 'CONFIGURED' : status.gemini}
           </span>
         </div>
       </div>
@@ -98,19 +101,16 @@ export const AgentConnectionStatus: React.FC<{ compact?: boolean; className?: st
             <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">Sentinel Core</div>
             <div className="text-xs font-bold text-slate-800 dark:text-slate-100">{status.sentinelCore}</div>
           </div>
-          <span className="flex h-2.5 w-2.5 relative">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
-          </span>
+          <span className={`rounded-full h-2.5 w-2.5 ${status.sentinelCore === 'CONNECTED' ? 'bg-emerald-500' : 'bg-slate-400'}`} />
         </div>
 
         {/* External Agent */}
         <div className="flex items-center justify-between p-2.5 rounded-lg bg-surface-50 dark:bg-surface-850 border border-slate-200/50 dark:border-slate-800/80">
           <div>
             <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">External Agent</div>
-            <div className="text-xs font-bold text-slate-800 dark:text-slate-100">{status.externalAgent}</div>
+            <div className="text-xs font-bold text-slate-800 dark:text-slate-100">{status.externalAgent === 'CONNECTED' ? 'UNVERIFIED' : status.externalAgent}</div>
           </div>
-          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
+          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-slate-400" />
         </div>
 
         {/* Gemini Model */}
@@ -118,7 +118,7 @@ export const AgentConnectionStatus: React.FC<{ compact?: boolean; className?: st
           <div>
             <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">Google Gemini</div>
             <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
-              {status.gemini}
+              {status.gemini === 'LIVE' ? 'CONFIGURED' : status.gemini}
             </div>
           </div>
           <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${geminiColors.dot}`} />
