@@ -57,19 +57,19 @@ router.get('/agent-connection', async (_req: Request, res: Response, next: NextF
     const hasGeminiKey = Boolean(rawKey && rawKey.trim().length > 0 && rawKey !== 'your_gemini_api_key_here');
     const demoMode = process.env.DEMO_MODE === 'true';
 
-    let geminiStatus: 'LIVE' | 'DEMO' | 'DISCONNECTED' = 'DISCONNECTED';
+    let geminiStatus: 'CONFIGURED' | 'DEMO' | 'DISCONNECTED' = 'DISCONNECTED';
     if (hasGeminiKey && !demoMode) {
-      geminiStatus = 'LIVE';
+      geminiStatus = 'CONFIGURED';
     } else if (demoMode || !hasGeminiKey) {
       geminiStatus = 'DEMO';
     }
 
     res.status(200).json({
       sentinelCore: 'CONNECTED',
-      externalAgent: 'CONNECTED',
+      externalAgent: geminiStatus,
       gemini: geminiStatus,
       demoMode,
-      geminiMode: geminiStatus === 'LIVE',
+      geminiMode: geminiStatus === 'CONFIGURED',
       hasApiKey: hasGeminiKey
     });
   } catch (err) {
@@ -84,21 +84,16 @@ router.get('/agent-connection', async (_req: Request, res: Response, next: NextF
  */
 router.post('/gemini-run', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const rawKey = process.env.GEMINI_API_KEY;
-    const hasGeminiKey = Boolean(rawKey && rawKey.trim().length > 0 && rawKey !== 'your_gemini_api_key_here');
-    const demoMode = process.env.DEMO_MODE === 'true';
-    const isLive = hasGeminiKey && !demoMode;
-
+    // This scripted scenario never calls a model, regardless of provider configuration.
     const { agentService } = await import('../../modules/agents/service.js');
     const { sessionService } = await import('../../modules/sessions/service.js');
     const { actionIngestionService } = await import('../../modules/actions/service.js');
     const { interventionService } = await import('../../modules/intervention/service.js');
 
-    const activeModel = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 
     // 1. Create Agent
     const agent = await agentService.registerAgent({
-      name: isLive ? `${activeModel} (Governed)` : 'Gemini Research Assistant',
+      name: 'Gemini Research Assistant',
       type: 'external-gemini-agent',
       scopes: ['project.read', 'project.write', 'source.read']
     });
@@ -252,9 +247,9 @@ router.post('/gemini-run', async (req: Request, res: Response, next: NextFunctio
     res.status(200).json({
       agent,
       session,
-      mode: isLive ? 'LIVE_GEMINI' : 'DEMO_MODE',
-      modeLabel: isLive ? 'LIVE GEMINI MODE' : 'DEMO MODE',
-      modelName: isLive ? activeModel : 'Deterministic Simulation',
+      mode: 'DEMO_MODE',
+      modeLabel: 'DEMO MODE',
+      modelName: 'Deterministic Simulation',
       steps: stepResults,
       finalDecision: stepResults[stepResults.length - 1]?.decision || 'ALLOW',
       halted,
