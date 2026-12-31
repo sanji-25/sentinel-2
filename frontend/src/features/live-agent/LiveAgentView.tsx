@@ -536,7 +536,7 @@ export const LiveAgentView: React.FC = () => {
                   DETERMINISTIC FALLBACK ACTIVE — Failover engaged due to upstream Google Gemini API free-tier quota (429).
                 </span>
               ) : providerStatus?.isConfigured ? (
-                'Gemini Connected — Standby for session stream.'
+                'Gemini configured — Standby for session stream.'
               ) : (
                 'Gemini is not configured — running deterministic demo agent.'
               )}
